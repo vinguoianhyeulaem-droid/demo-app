@@ -94,12 +94,17 @@ git status
 
 ### Đã sửa trong `App.js`
 
-- Thêm lựa chọn `DeepSeek`, `OpenAI GPT` và `Claude`.
+- Thêm lựa chọn `DeepSeek`, `OpenAI GPT`, `Claude` và `Google Gemini`.
 - Mỗi provider dùng endpoint, model và định dạng ảnh riêng.
 - Lưu API key riêng theo provider trong `expo-secure-store`.
 - Giữ tương thích với key DeepSeek cũ đã lưu ở `dskey`.
 - Có nút `Đổi AI` để chuyển provider sau khi đã vào màn hình camera.
 - Sửa lại chuỗi tiếng Việt bị sai encoding trong giao diện và prompt.
+- Gemini dùng `generateContent`, header `x-goog-api-key` và ảnh `inline_data`.
+
+### Lưu ý Google Gemini
+
+Google AI Studio có thể cấp API key và một số model có hạn mức miễn phí, nhưng hạn mức/model khả dụng phụ thuộc project và thời điểm. App đang đặt mặc định `gemini-3.5-flash-lite`; nếu Google báo model không khả dụng thì đổi model trong `PROVIDERS` của `App.js`.
 
 ### Kiểm tra
 

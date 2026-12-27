@@ -15,11 +15,13 @@ const PROVIDERS = {
   deepseek: { label: 'DeepSeek', model: 'deepseek-flash' },
   openai: { label: 'OpenAI GPT', model: 'gpt-4o-mini' },
   anthropic: { label: 'Claude', model: 'claude-3-5-sonnet-latest' },
+  google: { label: 'Google Gemini', model: 'gemini-3.5-flash-lite' },
 };
 
 function extractText(data, provider) {
   if (provider === 'anthropic') return data.content?.find(item => item.type === 'text')?.text || '';
   if (provider === 'openai') return data.output_text || data.output?.flatMap(item => item.content || []).find(item => item.type === 'output_text')?.text || '';
+  if (provider === 'google') return data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
   return data.choices?.[0]?.message?.content || '';
 }
 
@@ -29,7 +31,14 @@ async function requestSuggestion(provider, apiKey, base64) {
   let headers = { 'content-type': 'application/json' };
   let body;
 
-  if (provider === 'anthropic') {
+  if (provider === 'google') {
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${PROVIDERS.google.model}:generateContent`;
+    headers = { ...headers, 'x-goog-api-key': apiKey };
+    body = { contents: [{ parts: [
+      { text: PROMPT },
+      { inline_data: { mime_type: 'image/jpeg', data: base64 } },
+    ] }] };
+  } else if (provider === 'anthropic') {
     url = 'https://api.anthropic.com/v1/messages';
     headers = { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' };
     body = { model: PROVIDERS.anthropic.model, max_tokens: 8000, messages: [{ role: 'user', content: [
@@ -175,7 +184,7 @@ const st = StyleSheet.create({
   frame: { width: '100%', aspectRatio: 3 / 4 },
   text: { color: '#fff', fontSize: 16, padding: 12, textAlign: 'center' },
   input: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 16 },
-  providerRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
+  providerRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   provider: { backgroundColor: '#aaa', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10 },
   providerActive: { backgroundColor: '#FFD60A' },
   row: { flexDirection: 'row', justifyContent: 'space-evenly' },
