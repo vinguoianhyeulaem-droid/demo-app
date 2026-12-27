@@ -120,3 +120,9 @@ Hạn mức miễn phí tùy dự án. Nếu model mặc định không khả d�
 - Đổi AI → chọn nhà cung cấp → nhập mã model đọc ảnh → Lưu và dùng. Xóa mã rồi lưu để về mặc định.
 - SecureStore lưu `aiModels` riêng với `aiKeys`. Chọn AI đã lưu không tự thoát màn hình cấu hình nữa.
 - Kiểm thử mô phỏng đạt: key DeepSeek cũ, đổi và khôi phục cấu hình, gửi đúng model cho 4 API, đặt lại mặc định. Chưa thử API thật hoặc iPhone.
+
+### 27/12/2026 — fix: keep AI inputs visible above iOS keyboard
+
+- Lỗi trên bản `a40a7bf`: bàn phím che ô nhập trong màn hình Đổi AI.
+- Dùng KeyboardAvoidingView thay cho tự chỉnh inset bàn phím. Cuộn đến ô đang nhập khi đổi ô hoặc vùng hiển thị thay đổi. Kéo để ẩn bàn phím.
+- Mô phỏng vị trí cuộn cho hai ô ở 5 chiều cao đạt. Cần thử trên iPhone: nhập key → chuyển sang model → bấm Lưu và dùng khi bàn phím mở.

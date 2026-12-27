@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, KeyboardAvoidingView, ScrollView, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Store from 'expo-secure-store';
 import * as Media from 'expo-media-library';
@@ -69,6 +69,32 @@ async function requestSuggestion(provider, model, apiKey, base64) {
 
 export default function App() {
   const cam = useRef(null);
+  const form = useRef(null);
+  const fields = useRef({ height: 0, focused: null });
+
+  function revealField() {
+    const { height, focused } = fields.current;
+    const layout = fields.current[focused];
+    if (!height || !layout) return;
+    const y = Math.max(0, layout.y - (height - layout.height) / 2);
+    form.current?.scrollTo({ y, animated: false });
+  }
+
+  function fieldProps(name) {
+    return {
+      onFocus: () => {
+        fields.current.focused = name;
+        revealField();
+      },
+      onBlur: () => {
+        if (fields.current.focused === name) fields.current.focused = null;
+      },
+      onLayout: ({ nativeEvent }) => {
+        fields.current[name] = nativeEvent.layout;
+        if (fields.current.focused === name) revealField();
+      },
+    };
+  }
   const [perm, ask] = useCameraPermissions();
   const [provider, setProvider] = useState('deepseek');
   const [key, setKey] = useState('');
@@ -160,18 +186,25 @@ export default function App() {
 
   if (loading) return <ActivityIndicator style={st.root} color="#FFD60A" />;
   if (!saved) return (
-    <ScrollView style={{ backgroundColor: '#000' }} contentContainerStyle={[st.center, { flexGrow: 1 }]} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
-      <Text style={st.text}>Chọn AI và dán API key</Text>
-      <View style={st.providerRow}>
-        {Object.entries(PROVIDERS).map(([id, item]) => <Pressable key={id} disabled={busy || provider === id} style={[st.provider, provider === id && st.providerActive]} onPress={() => selectProvider(id)}>
-          <Text style={st.btnText}>{item.label}</Text>
-        </Pressable>)}
-      </View>
-      <TextInput key={provider} editable={!busy} style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`${PROVIDERS[provider].label} API key`} />
-      <Text style={st.text}>Mã model đọc ảnh (tùy chọn)</Text>
-      <TextInput editable={!busy} style={st.input} value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" placeholder={`Mặc định: ${PROVIDERS[provider].model}`} />
-      <Btn label="Lưu và dùng" onPress={saveKey} />
-    </ScrollView>);
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#000' }} behavior="padding">
+      <ScrollView ref={form} style={{ flex: 1 }} contentContainerStyle={[st.center, { flexGrow: 1 }]}
+        contentInsetAdjustmentBehavior="always" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+        onLayout={({ nativeEvent }) => {
+          fields.current.height = nativeEvent.layout.height;
+          revealField();
+        }}>
+        <Text style={st.text}>Chọn AI và dán API key</Text>
+        <View style={st.providerRow}>
+          {Object.entries(PROVIDERS).map(([id, item]) => <Pressable key={id} disabled={busy || provider === id} style={[st.provider, provider === id && st.providerActive]} onPress={() => selectProvider(id)}>
+            <Text style={st.btnText}>{item.label}</Text>
+          </Pressable>)}
+        </View>
+        <TextInput key={provider} {...fieldProps('key')} editable={!busy} style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholderTextColor="#666" placeholder={`${PROVIDERS[provider].label} API key`} />
+        <Text style={st.text}>Mã model đọc ảnh (tùy chọn)</Text>
+        <TextInput {...fieldProps('model')} editable={!busy} style={st.input} value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" placeholderTextColor="#666" placeholder={`Mặc định: ${PROVIDERS[provider].model}`} />
+        <Btn label="Lưu và dùng" onPress={saveKey} />
+      </ScrollView>
+    </KeyboardAvoidingView>);
   if (!perm?.granted) return <View style={[st.root, st.center]}><Btn label="Cho phép camera" onPress={ask} /></View>;
 
   const pose = poses[i];
@@ -201,7 +234,7 @@ const st = StyleSheet.create({
   frame: { width: '100%', aspectRatio: 3 / 4 },
   changeAI: { position: 'absolute', right: 8, bottom: 8, borderRadius: 22, backgroundColor: '#000a' },
   text: { color: '#fff', fontSize: 16, padding: 12, textAlign: 'center' },
-  input: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 16 },
+  input: { backgroundColor: '#fff', color: '#111', fontSize: 16, borderRadius: 8, padding: 12, marginBottom: 16 },
   providerRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   provider: { backgroundColor: '#aaa', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10 },
   providerActive: { backgroundColor: '#FFD60A' },
