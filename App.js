@@ -11,9 +11,57 @@ Chỉ trả về JSON: {"poses":[{"name":"","tip":"cách đứng và góc cầm 
 "head":[x,y],"r":0.05,"lines":[[[x,y],[x,y]]]}]}
 x,y từ 0 đến 1 theo ảnh. lines gồm thân, 2 tay, 2 chân, đặt đúng chỗ người nên đứng trong cảnh.`;
 
+const PROVIDERS = {
+  deepseek: { label: 'DeepSeek', model: 'deepseek-flash' },
+  openai: { label: 'OpenAI GPT', model: 'gpt-4o-mini' },
+  anthropic: { label: 'Claude', model: 'claude-3-5-sonnet-latest' },
+};
+
+function extractText(data, provider) {
+  if (provider === 'anthropic') return data.content?.find(item => item.type === 'text')?.text || '';
+  if (provider === 'openai') return data.output_text || data.output?.flatMap(item => item.content || []).find(item => item.type === 'output_text')?.text || '';
+  return data.choices?.[0]?.message?.content || '';
+}
+
+async function requestSuggestion(provider, apiKey, base64) {
+  const imageUrl = `data:image/jpeg;base64,${base64}`;
+  let url;
+  let headers = { 'content-type': 'application/json' };
+  let body;
+
+  if (provider === 'anthropic') {
+    url = 'https://api.anthropic.com/v1/messages';
+    headers = { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' };
+    body = { model: PROVIDERS.anthropic.model, max_tokens: 8000, messages: [{ role: 'user', content: [
+      { type: 'text', text: PROMPT },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+    ] }] };
+  } else if (provider === 'openai') {
+    url = 'https://api.openai.com/v1/responses';
+    headers = { ...headers, authorization: `Bearer ${apiKey}` };
+    body = { model: PROVIDERS.openai.model, max_output_tokens: 8000, input: [{ role: 'user', content: [
+      { type: 'input_text', text: PROMPT },
+      { type: 'input_image', image_url: imageUrl },
+    ] }] };
+  } else {
+    url = 'https://api.deepseek.com/chat/completions';
+    headers = { ...headers, authorization: `Bearer ${apiKey}` };
+    body = { model: PROVIDERS.deepseek.model, max_tokens: 8000, messages: [{ role: 'user', content: [
+      { type: 'text', text: PROMPT },
+      { type: 'image_url', image_url: { url: imageUrl } },
+    ] }] };
+  }
+
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || data.message || 'Lỗi API');
+  return extractText(data, provider);
+}
+
 export default function App() {
   const cam = useRef(null);
   const [perm, ask] = useCameraPermissions();
+  const [provider, setProvider] = useState('deepseek');
   const [key, setKey] = useState('');
   const [saved, setSaved] = useState(false);
   const [poses, setPoses] = useState([]);
@@ -21,12 +69,43 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
-  useEffect(() => { Store.getItemAsync('dskey').then(k => { if (k) { setKey(k); setSaved(true); } }).catch(() => {}); }, []);
+  useEffect(() => {
+    (async () => {
+      try {
+        const selected = await Store.getItemAsync('aiProvider');
+        const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
+        const active = selected && PROVIDERS[selected] ? selected : 'deepseek';
+        const oldKey = await Store.getItemAsync('dskey');
+        setProvider(active);
+        setKey(keys[active] || (active === 'deepseek' ? oldKey || '' : ''));
+        setSaved(Boolean(keys[active] || (active === 'deepseek' && oldKey)));
+      } catch {}
+    })();
+  }, []);
+
+  async function selectProvider(next) {
+    setProvider(next);
+    try {
+      const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
+      setKey(keys[next] || '');
+      setSaved(Boolean(keys[next]));
+      await Store.setItemAsync('aiProvider', next);
+    } catch {
+      Alert.alert('Không đổi được AI', 'Không thể đọc cấu hình AI đã lưu.');
+    }
+  }
 
   async function saveKey() {
     if (!key.trim()) return;
-    try { await Store.setItemAsync('dskey', key.trim()); } catch {}
-    setSaved(true);
+    try {
+      const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
+      keys[provider] = key.trim();
+      await Store.setItemAsync('aiKeys', JSON.stringify(keys));
+      await Store.setItemAsync('aiProvider', provider);
+      setSaved(true);
+    } catch (e) {
+      Alert.alert('Không lưu được API key', e.message);
+    }
   }
 
   async function suggest() {
@@ -34,19 +113,13 @@ export default function App() {
     try {
       const p = await cam.current.takePictureAsync({ quality: 0.7 });
       const s = await manipulateAsync(p.uri, [{ resize: { width: 768 } }], { base64: true, compress: 0.6, format: SaveFormat.JPEG });
-      const res = await fetch('https://api.deepseek.com/chat/completions', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${key.trim()}` },
-        body: JSON.stringify({ model: 'deepseek-flash', max_tokens: 8000, messages: [{ role: 'user', content: [
-          { type: 'text', text: PROMPT },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s.base64}` } }] }] })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Lỗi API');
-      const text = data.choices[0].message.content;
-      setPoses(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).poses);
+      const text = await requestSuggestion(provider, key.trim(), s.base64);
+      const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+      setPoses(json.poses || []);
       setI(0);
-    } catch (e) { Alert.alert('Không gợi ý được', e.message); }
+    } catch (e) {
+      Alert.alert('Không gợi ý được', e.message);
+    }
     setBusy(false);
   }
 
@@ -64,8 +137,13 @@ export default function App() {
 
   if (!saved) return (
     <View style={[st.root, st.center]}>
-      <Text style={st.text}>Dán API key DeepSeek</Text>
-      <TextInput style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} />
+      <Text style={st.text}>Chọn AI và dán API key</Text>
+      <View style={st.providerRow}>
+        {Object.entries(PROVIDERS).map(([id, item]) => <Pressable key={id} style={[st.provider, provider === id && st.providerActive]} onPress={() => selectProvider(id)}>
+          <Text style={st.btnText}>{item.label}</Text>
+        </Pressable>)}
+      </View>
+      <TextInput style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`${PROVIDERS[provider].label} API key`} />
       <Btn label="Lưu key" onPress={saveKey} />
     </View>);
   if (!perm?.granted) return <View style={[st.root, st.center]}><Btn label="Cho phép camera" onPress={ask} /></View>;
@@ -81,11 +159,12 @@ export default function App() {
           {pose.lines.map((l, n) => <Polyline key={n} points={l.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} stroke="#FFD60A" strokeWidth={4} fill="none" opacity={0.7} />)}
         </Svg>}
       </View>
-      <Text style={st.text}>{pose ? `${pose.name}: ${pose.tip}` : 'Hướng máy vào cảnh (chưa có người) rồi bấm Gợi ý dáng'}</Text>
+      <Text style={st.text}>{pose ? `${pose.name}: ${pose.tip}` : 'Hướng máy vào cảnh rồi bấm Gợi ý dáng'}</Text>
       {busy ? <ActivityIndicator color="#FFD60A" /> : <View style={st.row}>
         <Btn label="Gợi ý dáng" onPress={suggest} />
         {poses.length > 1 && <Btn label="Dáng khác" onPress={() => setI((i + 1) % poses.length)} />}
         <Btn label="Chụp" onPress={shoot} />
+        <Btn label="Đổi AI" onPress={() => setSaved(false)} />
       </View>}
     </View>);
 }
@@ -96,7 +175,10 @@ const st = StyleSheet.create({
   frame: { width: '100%', aspectRatio: 3 / 4 },
   text: { color: '#fff', fontSize: 16, padding: 12, textAlign: 'center' },
   input: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 16 },
+  providerRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
+  provider: { backgroundColor: '#aaa', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10 },
+  providerActive: { backgroundColor: '#FFD60A' },
   row: { flexDirection: 'row', justifyContent: 'space-evenly' },
   btn: { backgroundColor: '#FFD60A', borderRadius: 24, paddingVertical: 14, paddingHorizontal: 18, alignSelf: 'center' },
-  btnText: { fontWeight: '700', fontSize: 16 }
+  btnText: { fontWeight: '700', fontSize: 16 },
 });

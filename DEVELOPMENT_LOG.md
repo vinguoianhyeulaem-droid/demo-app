@@ -89,3 +89,27 @@ git status
 - [ ] Đã tải artifact `PoseCam-ipa`.
 - [ ] Nếu cần cài máy thật: đã ký IPA bằng ESign hoặc chứng chỉ Apple hợp lệ.
 - [ ] API key chỉ nhập trong app hoặc lưu bằng Secret Manager, không ghi vào Git.
+
+## Thay đổi hỗ trợ nhiều AI
+
+### Đã sửa trong `App.js`
+
+- Thêm lựa chọn `DeepSeek`, `OpenAI GPT` và `Claude`.
+- Mỗi provider dùng endpoint, model và định dạng ảnh riêng.
+- Lưu API key riêng theo provider trong `expo-secure-store`.
+- Giữ tương thích với key DeepSeek cũ đã lưu ở `dskey`.
+- Có nút `Đổi AI` để chuyển provider sau khi đã vào màn hình camera.
+- Sửa lại chuỗi tiếng Việt bị sai encoding trong giao diện và prompt.
+
+### Kiểm tra
+
+- VS Code Problems: không có lỗi trong `App.js`.
+- `git diff --check`: không có lỗi khoảng trắng.
+
+### Commit tiếp theo
+
+Sau khi kiểm tra xong, commit theo dạng:
+
+```text
+feat: support multiple AI providers
+```
