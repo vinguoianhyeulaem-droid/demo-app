@@ -58,7 +58,7 @@ Khi đọc bằng một số terminal, tiếng Việt có thể hiển thị sai
 
 | Commit | Nội dung | Ghi chú |
 |---|---|---|
-| Chưa tạo | Khởi tạo Git và upload code lên GitHub | Cần có link repository GitHub |
+| `add80b4` | `feat: initial PoseCam app` | Đã tạo Git repository và chuẩn bị upload lên GitHub |
 
 ## Cách xem nhanh lần sau
 
