@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, ScrollView, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Store from 'expo-secure-store';
 import * as Media from 'expo-media-library';
@@ -14,7 +14,7 @@ x,y từ 0 đến 1 theo ảnh. lines gồm thân, 2 tay, 2 chân, đặt đúng
 const PROVIDERS = {
   deepseek: { label: 'DeepSeek', model: 'deepseek-flash' },
   openai: { label: 'OpenAI GPT', model: 'gpt-4o-mini' },
-  anthropic: { label: 'Claude', model: 'claude-3-5-sonnet-latest' },
+  anthropic: { label: 'Claude', model: 'claude-sonnet-5-5' },
   google: { label: 'Google Gemini', model: 'gemini-3.5-flash-lite' },
 };
 
@@ -25,14 +25,14 @@ function extractText(data, provider) {
   return data.choices?.[0]?.message?.content || '';
 }
 
-async function requestSuggestion(provider, apiKey, base64) {
+async function requestSuggestion(provider, model, apiKey, base64) {
   const imageUrl = `data:image/jpeg;base64,${base64}`;
   let url;
   let headers = { 'content-type': 'application/json' };
   let body;
 
   if (provider === 'google') {
-    url = `https://generativelanguage.googleapis.com/v1beta/models/${PROVIDERS.google.model}:generateContent`;
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     headers = { ...headers, 'x-goog-api-key': apiKey };
     body = { contents: [{ parts: [
       { text: PROMPT },
@@ -41,29 +41,29 @@ async function requestSuggestion(provider, apiKey, base64) {
   } else if (provider === 'anthropic') {
     url = 'https://api.anthropic.com/v1/messages';
     headers = { ...headers, 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' };
-    body = { model: PROVIDERS.anthropic.model, max_tokens: 8000, messages: [{ role: 'user', content: [
+    body = { model, max_tokens: 8000, messages: [{ role: 'user', content: [
       { type: 'text', text: PROMPT },
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
     ] }] };
   } else if (provider === 'openai') {
     url = 'https://api.openai.com/v1/responses';
     headers = { ...headers, authorization: `Bearer ${apiKey}` };
-    body = { model: PROVIDERS.openai.model, max_output_tokens: 8000, input: [{ role: 'user', content: [
+    body = { model, max_output_tokens: 8000, input: [{ role: 'user', content: [
       { type: 'input_text', text: PROMPT },
       { type: 'input_image', image_url: imageUrl },
     ] }] };
   } else {
     url = 'https://api.deepseek.com/chat/completions';
     headers = { ...headers, authorization: `Bearer ${apiKey}` };
-    body = { model: PROVIDERS.deepseek.model, max_tokens: 8000, messages: [{ role: 'user', content: [
+    body = { model, max_tokens: 8000, messages: [{ role: 'user', content: [
       { type: 'text', text: PROMPT },
       { type: 'image_url', image_url: { url: imageUrl } },
     ] }] };
   }
 
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Lỗi ${res.status} từ ${PROVIDERS[provider].label}. Kiểm tra mã model, quyền truy cập và hạn mức API.`);
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || data.message || 'Lỗi API');
   return extractText(data, provider);
 }
 
@@ -72,48 +72,62 @@ export default function App() {
   const [perm, ask] = useCameraPermissions();
   const [provider, setProvider] = useState('deepseek');
   const [key, setKey] = useState('');
+  const [model, setModel] = useState('');
+  const [loading, setLoading] = useState(true);
+  const config = useRef({ keys: {}, models: {} });
   const [saved, setSaved] = useState(false);
   const [poses, setPoses] = useState([]);
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
+  function selectProvider(next) {
+    setProvider(next);
+    setKey(config.current.keys[next] || '');
+    setModel(config.current.models[next] || '');
+  }
+
   useEffect(() => {
     (async () => {
       try {
         const selected = await Store.getItemAsync('aiProvider');
+        const active = Object.keys(PROVIDERS).includes(selected) ? selected : 'deepseek';
         const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
-        const active = selected && PROVIDERS[selected] ? selected : 'deepseek';
-        const oldKey = await Store.getItemAsync('dskey');
-        setProvider(active);
-        setKey(keys[active] || (active === 'deepseek' ? oldKey || '' : ''));
-        setSaved(Boolean(keys[active] || (active === 'deepseek' && oldKey)));
-      } catch {}
+        const models = JSON.parse(await Store.getItemAsync('aiModels') || '{}');
+        if (!keys.deepseek) keys.deepseek = await Store.getItemAsync('dskey') || '';
+        config.current = { keys, models };
+        selectProvider(active);
+        setSaved(Boolean(keys[active]));
+      } catch {
+        Alert.alert('Không thể đọc cấu hình AI đã lưu.');
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 
-  async function selectProvider(next) {
-    setProvider(next);
-    try {
-      const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
-      setKey(keys[next] || '');
-      setSaved(Boolean(keys[next]));
-      await Store.setItemAsync('aiProvider', next);
-    } catch {
-      Alert.alert('Không đổi được AI', 'Không thể đọc cấu hình AI đã lưu.');
-    }
-  }
-
   async function saveKey() {
-    if (!key.trim()) return;
+    if (!key.trim()) return Alert.alert('Hãy nhập API key.');
+    const id = provider === 'google' ? model.trim().replace(/^models\//, '') : model.trim();
+    if (model.trim() && !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(id)) {
+      return Alert.alert('Hãy nhập mã model, không nhập tên hiển thị hoặc URL.');
+    }
+    setBusy(true);
     try {
-      const keys = JSON.parse(await Store.getItemAsync('aiKeys') || '{}');
-      keys[provider] = key.trim();
+      const keys = { ...config.current.keys, [provider]: key.trim() };
+      const models = { ...config.current.models, [provider]: id };
       await Store.setItemAsync('aiKeys', JSON.stringify(keys));
+      await Store.setItemAsync('aiModels', JSON.stringify(models));
       await Store.setItemAsync('aiProvider', provider);
+      config.current = { keys, models };
+      selectProvider(provider);
+      setPoses([]);
+      setI(0);
       setSaved(true);
-    } catch (e) {
-      Alert.alert('Không lưu được API key', e.message);
+    } catch {
+      Alert.alert('Không lưu được cấu hình AI. Hãy thử lại.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -122,7 +136,7 @@ export default function App() {
     try {
       const p = await cam.current.takePictureAsync({ quality: 0.7 });
       const s = await manipulateAsync(p.uri, [{ resize: { width: 768 } }], { base64: true, compress: 0.6, format: SaveFormat.JPEG });
-      const text = await requestSuggestion(provider, key.trim(), s.base64);
+      const text = await requestSuggestion(provider, model || PROVIDERS[provider].model, key.trim(), s.base64);
       const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
       setPoses(json.poses || []);
       setI(0);
@@ -144,17 +158,20 @@ export default function App() {
 
   const Btn = ({ label, onPress }) => <Pressable style={st.btn} onPress={onPress} disabled={busy}><Text style={st.btnText}>{label}</Text></Pressable>;
 
+  if (loading) return <ActivityIndicator style={st.root} color="#FFD60A" />;
   if (!saved) return (
-    <View style={[st.root, st.center]}>
+    <ScrollView style={{ backgroundColor: '#000' }} contentContainerStyle={[st.center, { flexGrow: 1 }]} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
       <Text style={st.text}>Chọn AI và dán API key</Text>
       <View style={st.providerRow}>
-        {Object.entries(PROVIDERS).map(([id, item]) => <Pressable key={id} style={[st.provider, provider === id && st.providerActive]} onPress={() => selectProvider(id)}>
+        {Object.entries(PROVIDERS).map(([id, item]) => <Pressable key={id} disabled={busy || provider === id} style={[st.provider, provider === id && st.providerActive]} onPress={() => selectProvider(id)}>
           <Text style={st.btnText}>{item.label}</Text>
         </Pressable>)}
       </View>
-      <TextInput style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`${PROVIDERS[provider].label} API key`} />
-      <Btn label="Lưu key" onPress={saveKey} />
-    </View>);
+      <TextInput key={provider} editable={!busy} style={st.input} value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`${PROVIDERS[provider].label} API key`} />
+      <Text style={st.text}>Mã model đọc ảnh (tùy chọn)</Text>
+      <TextInput editable={!busy} style={st.input} value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" placeholder={`Mặc định: ${PROVIDERS[provider].model}`} />
+      <Btn label="Lưu và dùng" onPress={saveKey} />
+    </ScrollView>);
   if (!perm?.granted) return <View style={[st.root, st.center]}><Btn label="Cho phép camera" onPress={ask} /></View>;
 
   const pose = poses[i];
@@ -167,13 +184,13 @@ export default function App() {
           <Circle cx={X(pose.head[0])} cy={Y(pose.head[1])} r={X(pose.r)} stroke="#FFD60A" strokeWidth={4} fill="none" opacity={0.7} />
           {pose.lines.map((l, n) => <Polyline key={n} points={l.map(([x, y]) => `${X(x)},${Y(y)}`).join(' ')} stroke="#FFD60A" strokeWidth={4} fill="none" opacity={0.7} />)}
         </Svg>}
+        {!busy && <Pressable style={st.changeAI} onPress={() => setSaved(false)}><Text style={st.text}>Đổi AI · {PROVIDERS[provider].label}</Text></Pressable>}
       </View>
       <Text style={st.text}>{pose ? `${pose.name}: ${pose.tip}` : 'Hướng máy vào cảnh rồi bấm Gợi ý dáng'}</Text>
       {busy ? <ActivityIndicator color="#FFD60A" /> : <View style={st.row}>
         <Btn label="Gợi ý dáng" onPress={suggest} />
         {poses.length > 1 && <Btn label="Dáng khác" onPress={() => setI((i + 1) % poses.length)} />}
         <Btn label="Chụp" onPress={shoot} />
-        <Btn label="Đổi AI" onPress={() => setSaved(false)} />
       </View>}
     </View>);
 }
@@ -182,6 +199,7 @@ const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000', paddingTop: 60 },
   center: { justifyContent: 'center', padding: 24 },
   frame: { width: '100%', aspectRatio: 3 / 4 },
+  changeAI: { position: 'absolute', right: 8, bottom: 8, borderRadius: 22, backgroundColor: '#000a' },
   text: { color: '#fff', fontSize: 16, padding: 12, textAlign: 'center' },
   input: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 16 },
   providerRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 },

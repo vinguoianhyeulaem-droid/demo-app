@@ -4,9 +4,9 @@
 
 - Ứng dụng: React Native + Expo SDK 54.
 - File chính: `App.js`.
-- AI: DeepSeek API, model `deepseek-flash`.
+- AI: DeepSeek, OpenAI GPT, Claude, Gemini. Mỗi AI có mã model tùy chỉnh riêng.
 - Build IPA: `.github/workflows/ipa.yml`.
-- Repo hiện chưa được khởi tạo Git và chưa liên kết GitHub.
+- Repo: [demo-app](https://github.com/vinguoianhyeulaem-droid/demo-app), nhánh `main`.
 
 ## Cấu trúc và chức năng chính
 
@@ -17,7 +17,7 @@
 
 ## Lỗi / điểm cần lưu ý
 
-### 1. Chưa có Git repository
+### 1. Chưa có Git repository (đã xử lý)
 
 **Hiện tượng:** chạy `git status` báo `not a git repository`.
 
@@ -60,6 +60,9 @@ Khi đọc bằng một số terminal, tiếng Việt có thể hiển thị sai
 |---|---|---|
 | `add80b4` | `feat: initial PoseCam app` | Đã tạo Git repository và chuẩn bị upload lên GitHub |
 | `47c6007` | `docs: record initial commit` | Ghi mã commit đầu tiên vào nhật ký |
+| `59e6d41` | Ghi cách xử lý SSL | Dùng Schannel |
+| `2cfadde` | Thêm GPT và Claude | Lưu key theo AI |
+| `d58321d` | Thêm Google Gemini | Hỗ trợ ảnh |
 
 ### 5. Lỗi SSL khi push GitHub
 
@@ -84,7 +87,7 @@ git status
 
 ## Checklist trước khi build
 
-- [ ] Đã push code lên GitHub.
+- [x] Đã push code lên GitHub.
 - [ ] GitHub Actions chạy thành công.
 - [ ] Đã tải artifact `PoseCam-ipa`.
 - [ ] Nếu cần cài máy thật: đã ký IPA bằng ESign hoặc chứng chỉ Apple hợp lệ.
@@ -104,17 +107,16 @@ git status
 
 ### Lưu ý Google Gemini
 
-Google AI Studio có thể cấp API key và một số model có hạn mức miễn phí, nhưng hạn mức/model khả dụng phụ thuộc project và thời điểm. App đang đặt mặc định `gemini-3.5-flash-lite`; nếu Google báo model không khả dụng thì đổi model trong `PROVIDERS` của `App.js`.
+Hạn mức miễn phí tùy dự án. Nếu model mặc định không khả dụng, nhập mã model đọc ảnh khác trong Đổi AI.
 
 ### Kiểm tra
 
 - VS Code Problems: không có lỗi trong `App.js`.
 - `git diff --check`: không có lỗi khoảng trắng.
 
-### Commit tiếp theo
+### 27/12/2026 — feat: allow custom vision models per provider
 
-Sau khi kiểm tra xong, commit theo dạng:
-
-```text
-feat: support multiple AI providers
-```
+- Claude 3.5 Sonnet đã ngừng hoạt động; chuyển mặc định sang `claude-sonnet-5-5`.
+- Đổi AI → chọn nhà cung cấp → nhập mã model đọc ảnh → Lưu và dùng. Xóa mã rồi lưu để về mặc định.
+- SecureStore lưu `aiModels` riêng với `aiKeys`. Chọn AI đã lưu không tự thoát màn hình cấu hình nữa.
+- Kiểm thử mô phỏng đạt: key DeepSeek cũ, đổi và khôi phục cấu hình, gửi đúng model cho 4 API, đặt lại mặc định. Chưa thử API thật hoặc iPhone.
