@@ -1,0 +1,4 @@
+{"expo":{"name":"PoseCam","slug":"posecam","version":"1.0.0","orientation":"portrait",
+"ios":{"bundleIdentifier":"com.example.posecam"},
+"plugins":[["expo-camera",{"cameraPermission":"Cần camera để chụp ảnh","recordAudioAndroid":false}],
+["expo-media-library",{"savePhotosPermission":"Cần quyền để lưu ảnh"}],"expo-secure-store"]}}

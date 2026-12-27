@@ -1,0 +1,77 @@
+# PoseCam – Nhật ký phát triển
+
+## Trạng thái hiện tại
+
+- Ứng dụng: React Native + Expo SDK 54.
+- File chính: `App.js`.
+- AI: DeepSeek API, model `deepseek-flash`.
+- Build IPA: `.github/workflows/ipa.yml`.
+- Repo hiện chưa được khởi tạo Git và chưa liên kết GitHub.
+
+## Cấu trúc và chức năng chính
+
+- `App.js`: xin quyền camera, chụp ảnh, gọi DeepSeek, hiển thị gợi ý dáng và lưu ảnh.
+- `app.json`: cấu hình Expo, bundle identifier và quyền camera/thư viện ảnh.
+- `package.json`: các dependency Expo/React Native.
+- `.github/workflows/ipa.yml`: workflow build IPA trên macOS GitHub Actions.
+
+## Lỗi / điểm cần lưu ý
+
+### 1. Chưa có Git repository
+
+**Hiện tượng:** chạy `git status` báo `not a git repository`.
+
+**Cách giải quyết:**
+
+```powershell
+git init
+git add .
+git commit -m "feat: initial PoseCam app"
+git branch -M main
+git remote add origin <LINK_GITHUB_REPO>
+git push -u origin main
+```
+
+Không commit API key, chứng chỉ hoặc mật khẩu vào mã nguồn.
+
+### 2. IPA hiện là bản chưa ký
+
+Workflow đang dùng `CODE_SIGNING_ALLOWED=NO`, nên file tạo ra phù hợp để ký tiếp bằng ESign; chưa cài trực tiếp lên iPhone.
+
+### 3. Workflow build IPA
+
+Quy trình hiện tại:
+
+1. Checkout code.
+2. Cài Node.js 20.
+3. Chạy `npm install`.
+4. Chạy `npx expo prebuild -p ios`.
+5. Dùng `xcodebuild` tạo app iOS bản Release.
+6. Đóng app vào `Payload/PoseCam.app` rồi nén thành `PoseCam.ipa`.
+7. Upload IPA vào GitHub Actions artifact.
+
+### 4. Encoding tiếng Việt
+
+Khi đọc bằng một số terminal, tiếng Việt có thể hiển thị sai encoding. Cần đảm bảo file được lưu UTF-8 trước khi commit.
+
+## Lịch sử commit
+
+| Commit | Nội dung | Ghi chú |
+|---|---|---|
+| Chưa tạo | Khởi tạo Git và upload code lên GitHub | Cần có link repository GitHub |
+
+## Cách xem nhanh lần sau
+
+```powershell
+Get-Content DEVELOPMENT_LOG.md
+git log --oneline --decorate -10
+git status
+```
+
+## Checklist trước khi build
+
+- [ ] Đã push code lên GitHub.
+- [ ] GitHub Actions chạy thành công.
+- [ ] Đã tải artifact `PoseCam-ipa`.
+- [ ] Nếu cần cài máy thật: đã ký IPA bằng ESign hoặc chứng chỉ Apple hợp lệ.
+- [ ] API key chỉ nhập trong app hoặc lưu bằng Secret Manager, không ghi vào Git.

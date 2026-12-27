@@ -1,0 +1,15 @@
+name: Build IPA
+on: [push, workflow_dispatch]
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npx expo prebuild -p ios
+      - run: xcodebuild -workspace ios/PoseCam.xcworkspace -scheme PoseCam -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - run: mkdir Payload && cp -r build/Build/Products/Release-iphoneos/PoseCam.app Payload/ && zip -r PoseCam.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: PoseCam-ipa, path: PoseCam.ipa }
