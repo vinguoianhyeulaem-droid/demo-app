@@ -59,6 +59,20 @@ Khi đọc bằng một số terminal, tiếng Việt có thể hiển thị sai
 | Commit | Nội dung | Ghi chú |
 |---|---|---|
 | `add80b4` | `feat: initial PoseCam app` | Đã tạo Git repository và chuẩn bị upload lên GitHub |
+| `47c6007` | `docs: record initial commit` | Ghi mã commit đầu tiên vào nhật ký |
+
+### 5. Lỗi SSL khi push GitHub
+
+**Hiện tượng:** Git báo `unable to get local issuer certificate`.
+
+**Cách giải quyết:** chuyển riêng repository này sang backend chứng chỉ Windows rồi push lại:
+
+```powershell
+git config http.sslBackend schannel
+git push -u origin main
+```
+
+Không tắt kiểm tra SSL bằng `sslVerify=false`.
 
 ## Cách xem nhanh lần sau
 
